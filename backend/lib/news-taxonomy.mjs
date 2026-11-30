@@ -312,6 +312,36 @@ export function settleCategory(stock, claimed, title, summary = '', url = '') {
   return claimed;
 }
 
+// ── TITLE tourism relevance ──────────────────────────────────────────────────
+// The three tourism RSS queries ("นักท่องเที่ยว ภูเก็ต", "เที่ยวบิน ภูเก็ต
+// รัสเซีย", "วีซ่า นักท่องเที่ยว ไทย") used to accept every hit, so the TITLE
+// tourism tab filled with drownings, festivals, a lion-café bite, a Chiang Mai
+// governor's profile and Patong traffic. TITLE cares about tourism as foreign
+// demand for Phuket property: arrivals, flights, visas, source markets, big
+// Phuket money. Decided in tiers (scripts/hide-offtopic-tourism.mjs applies
+// the same test to rows stored before it existed):
+//   1. NOISE   — incidents, crime, police ops, festivals, promos, domestic or
+//                outbound travel, Pattaya/EEC → drop, whatever else it says
+//   2. STRONG  — flights, airports, arrivals, visa policy, entry fees → keep
+//   3. SOFT    — party politics, another province with no Phuket/Andaman
+//                mention → drop
+//   4. SIGNAL  — any other foreign-demand word → keep; nothing at all → drop
+const TOURISM_NOISE_RE = /จมน้ำ|จมสระ|เสียชีวิต|ศพ|ร่าง(นักท่องเที่ยว|ชาย|หญิง)|พบร่าง|สลด|ระทึก|สาหัส|ช็อก|รวบ|จับกุม|ทลาย|ตบหน้า|ชนรถ|พลิกตะแคง|แขนหัก|ลอยคว่ำ|ลอยเคว้ง|ติดหล่ม|ข่มขู่|กร่าง|แสบ|ถอนวีซ่า|ถอน.{0,3}วีซา|เนรเทศ|ผลักดันพ้น|คาราโอเกะ|ไกด์เถื่อน|สวมรอย|ตำรวจ|ตร\.|สภ\.|ผบช\.|ยุทธการ|ปูพรม|กวาดล้าง|สถานบันเทิง|ไวรัล|คลิป|สิงโต|แมงกะพรุน|วีรกรรม|พฤติกรรม|ทูต|CIA|เครื่องบินทหาร|ทหารสหรัฐ|กองทัพเรือ|ซิม|SIM|คูปอง|F&B|WiPay|Wi Wallet|Bitazza|แกร็บ|เอเชียทีค|เพย์เมนต์|Visa Destinations|ชวน|เลือกโซน|QSR|มวย|ไตรกีฬา|festival|HERO RUN|กินผัก|กินเจ|แห่พระ|ขบวนแห่|ม้าทรง|ลอยกระทง|ประทัด|ศาลเจ้า|อ๊าม|ดิวาลี|คเณศ|เจี๊ยะฉ่าย|ไทยเที่ยวไทย|เที่ยวในประเทศ|เที่ยวทั่วไทย|คนไทยเที่ยว|เที่ยวนอก|เกาหลีใต้|K-ETA|มาเก๊า|ไต้หวัน|เซนได|พ่อแม่|ปี59|แพลงก์ตอน|คลื่นซัด|Hackathon|ปั้นคนรุ่นใหม่|เกษตร|ขยะ|รถติด|ทางด่วน|กัญชา|ม็อบ|ชุมนุม|สุดทน|ขี่จยย|ปิดถนน|ถ่ายคอนเทนต์|ผู้ว่าราชการ|ต่อเครื่อง|พัทยา|EEC|เกาะเต่า|สมุย|พะงัน/i;
+const TOURISM_STRONG_RE = /เที่ยวบิน|บินตรง|เปิดบิน|หยุดบิน|เส้นทางบิน|สายการบิน|แอร์ไลน์|สนามบิน|ทอท\.|(?<![A-Za-z])AOT(?![A-Za-z])|ผู้โดยสาร|ล้านคน|แสนคน|ฟรีวีซ่า|วีซ่า|ค่าเหยียบแผ่นดิน|ค่าธรรมเนียม|Golden Week|โกลเด้นวีค|นักท่องเที่ยว(ชาว)?(รัสเซีย|จีน|อินเดีย|ยุโรป|ต่างชาติ|ระยะไกล)/i;
+const TOURISM_SOFT_RE = /ปชป\.|กล้าธรรม|พรรค|ป่วน/;
+const OTHER_PLACE_RE = /เชียงใหม่|สงขลา|น่าน|อีสาน|หัวหิน|หาดใหญ่|กรุงเทพ|ประจวบ|สิมิลัน/;
+const ANDAMAN_RE = /ภูเก็ต|Phuket|อันดามัน|กระบี่|ป่าตอง|กะตะ|กะรน|บางเทา|ราไวย์/i;
+const TOURISM_SIGNAL_RE = /ต่างชาติ|ท่องเที่ยวไทย|รัสเซีย|จีน|อินเดีย|ยุโรป|อิสราเอล|คาซัค|เวียดนาม|ไฮซีซั่น|ไฮซีซัน|high season|โรงแรม|รายได้|เป้า|ททท\.|arrival|booking|บุ๊กกิ้ง|ยอดจอง|ลงทุน|[\d,.]+\s?(พัน|หมื่น|แสน)?ล้าน/i;
+
+export function tourismHeadlineIsRelevant(title) {
+  if (!title) return false;
+  if (TOURISM_NOISE_RE.test(title)) return false;
+  if (TOURISM_STRONG_RE.test(title)) return true;
+  if (TOURISM_SOFT_RE.test(title)) return false;
+  if (OTHER_PLACE_RE.test(title) && !ANDAMAN_RE.test(title)) return false;
+  return TOURISM_SIGNAL_RE.test(title);
+}
+
 // Map severity (high/medium/low) to the impact magnitude axis.
 export function impactLevelFromSeverity(sev) {
   if (sev === 'high') return 'HIGH';

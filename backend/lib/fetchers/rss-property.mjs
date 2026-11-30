@@ -25,7 +25,7 @@
 // =============================================================================
 
 import db from '../../db.js';
-import { impactLevelFromSeverity } from '../news-taxonomy.mjs';
+import { impactLevelFromSeverity, tourismHeadlineIsRelevant } from '../news-taxonomy.mjs';
 import { bingNewsRssUrl, extractPublisherUrl, extractSourceName, normalizeHeadline, isHomepageUrl, deepenHomepageUrl, mapLimit, expandRowsByStock } from './news-rss-helpers.mjs';
 import { vetRowUrls } from '../news-url-guard.mjs';
 
@@ -111,9 +111,9 @@ const QUERIES = [
   { q: 'อสังหาริมทรัพย์ ภูเก็ต',      category: 'phuket_sector',  pipeline: 'title-sector',  stocks: ['TITLE'], baseScore: 15 },
   { q: 'คอนโด ภูเก็ต ต่างชาติ',       category: 'foreign_demand', pipeline: 'title-sector',  stocks: ['TITLE'], baseScore: 20 },
   { q: 'วิลล่า ภูเก็ต',              category: 'phuket_sector',  pipeline: 'title-sector',  stocks: ['TITLE'], baseScore: 15 },
-  { q: 'นักท่องเที่ยว ภูเก็ต',        category: 'tourism',        pipeline: 'title-macro',   stocks: ['TITLE'], baseScore: 25 },
-  { q: 'เที่ยวบิน ภูเก็ต รัสเซีย',     category: 'tourism',        pipeline: 'title-macro',   stocks: ['TITLE'], baseScore: 25 },
-  { q: 'วีซ่า นักท่องเที่ยว ไทย',      category: 'tourism',        pipeline: 'title-macro',   stocks: ['TITLE'], baseScore: 25 },
+  { q: 'นักท่องเที่ยว ภูเก็ต',        category: 'tourism',        pipeline: 'title-macro',   stocks: ['TITLE'], baseScore: 25, relevance: tourismHeadlineIsRelevant },
+  { q: 'เที่ยวบิน ภูเก็ต รัสเซีย',     category: 'tourism',        pipeline: 'title-macro',   stocks: ['TITLE'], baseScore: 25, relevance: tourismHeadlineIsRelevant },
+  { q: 'วีซ่า นักท่องเที่ยว ไทย',      category: 'tourism',        pipeline: 'title-macro',   stocks: ['TITLE'], baseScore: 25, relevance: tourismHeadlineIsRelevant },
   // FX & volatility — TITLE's buyers pay in roubles, yuan and dollars, so the
   // baht's moves against them are a demand driver, not background noise.
   { q: 'ค่าเงินบาท ผันผวน',          category: 'macro_fx',       pipeline: 'title-macro',   stocks: ['TITLE'], baseScore: 20, skipDrop: true },
@@ -367,6 +367,10 @@ function parseItem(itemXml, query) {
   // sits at top of the unified feed (above generic sector noise).
   const score = scoreItem(headline, query.baseScore || 0, !!query.skipDrop);
   if (score === 0) return null;        // hard drop — no row at all
+  // A query with a baseScore passes every hit, so a broad one carries its own
+  // headline test (the TITLE tourism set: drownings, festivals, Patong traffic
+  // and Chiang Mai stories all used to land in the tourism tab).
+  if (query.relevance && !query.relevance(headline)) return null;
   const displayPriority = Math.min(50 + score, 125);
 
   return {
