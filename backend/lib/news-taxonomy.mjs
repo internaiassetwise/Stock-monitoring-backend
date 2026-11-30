@@ -41,7 +41,7 @@ export function categoriesForStock(stock) {
 }
 
 // ASW / Assetwise tokens — the monitored stock.
-export const ASW_TOKENS = ['ASW', 'Assetwise', 'แอสเซทไวส์', 'แอสเสทไวส์'];
+export const ASW_TOKENS = ['ASW', 'Assetwise', 'Asset Wise', 'แอสเซทไวส์', 'แอสเสทไวส์'];
 
 // ── TITLE (Rhom Bho Property) tokens ─────────────────────────────────────────
 // Thai names are unambiguous and need no guard. The Latin ticker "TITLE" is a
@@ -62,7 +62,9 @@ export const TITLE_STOCK_TOKENS_TH = ['ร่มโพธิ์', 'เดอะ 
 const TITLE_DEED_SCRUB_RE = /title[\s.-]?deeds?|โฉนด\s*TITLE|TITLE\s*โฉนด/gi;
 const TITLE_TICKER_RE = /(?<![A-Za-z])TITLE(?![A-Za-z])/;      // case-sensitive
 const TITLE_BRAND_RE = /(?<![A-Za-z])The Title\s+[A-Z฀-๿]/; // "The Title Serenity", "The Title ภูเก็ต"
-const TITLE_CONTEXT_CUE_RE = /หุ้น|ภูเก็ต|Phuket|อสังหา|คอนโด|วิลล่า|villa|condo|ผลประกอบการ|งบ|กำไร|รายได้|ปันผล|เทรด|ตลาดหลักทรัพย์|ร่มโพธิ์/i;
+// ASW / บริษัทย่อย are cues too: the parent named beside "TITLE" means the
+// stock ("ASW ส่ง TITLE ตั้ง 4 บริษัทย่อยใหม่").
+const TITLE_CONTEXT_CUE_RE = /หุ้น|ภูเก็ต|Phuket|อสังหา|คอนโด|วิลล่า|villa|condo|ผลประกอบการ|งบ|กำไร|รายได้|ปันผล|เทรด|ตลาดหลักทรัพย์|ร่มโพธิ์|(?<![A-Za-z])ASW(?![A-Za-z])|แอสเซทไวส์|บริษัทย่อย/i;
 
 export function headlineMentionsTitleStock(title) {
   if (!title) return false;
@@ -153,7 +155,7 @@ function classifyCategoryTitleStock(title, hint) {
 
   // (d) Travel access — visas, arrivals, flights, airport capacity. Checked
   //     BEFORE geopolitics so "นักท่องเที่ยวรัสเซีย..." lands here, not in war news.
-  if (/วีซ่า|visa|นักท่องเที่ยว|เที่ยวบิน|สายการบิน|สนามบิน|ท่องเที่ยว|tourist|flight|airport|arrival/i.test(title)) return 'TOURISM';
+  if (/วีซ่า|visa|นักท่องเที่ยว|นทท\.|เที่ยวบิน|สายการบิน|สนามบิน|ท่องเที่ยว|tourist|flight|airport|arrival/i.test(title)) return 'TOURISM';
 
   // (e) Oil — the Russian-buyer wealth proxy. Before GEOPOLITICS so
   //     "คว่ำบาตรน้ำมันรัสเซีย" files under the finer bucket.
@@ -167,6 +169,12 @@ function classifyCategoryTitleStock(title, hint) {
   if (/ค่าเงิน|เงินบาท|บาทแข็ง|บาทอ่อน|แข็งค่า|อ่อนค่า|รูเบิล|เงินหยวน|อัตราแลกเปลี่ยน|ทุนสำรอง|เงินทุน(ต่างชาติ|ต่างประเทศ)?ไหล|โอนเงิน(ระหว่าง|ต่าง)ประเทศ|USD\/THB|SWIFT|fund\s?flows?|exchange rate|forex/i.test(title)
       || /(?<![A-Za-z])(RUB|CNY)(?![A-Za-z])/.test(title)) return 'FX';
 
+  // (f') Foreign buyers buying property ("รัสเซียแซงเมียนมา…ผู้ซื้อคอนโด",
+  //      "ยอดโอนคอนโดต่างชาติ Q3 รัสเซีย-อินเดียยังแรง") is demand data, not war
+  //      news — unless the headline is about the war or sanctions themselves.
+  if (/คอนโด|ยอดโอน|อสังหา|วิลล่า|ที่อยู่อาศัย|condo|villa|property/i.test(title)
+      && !/สงคราม|คว่ำบาตร|หยุดยิง|เจรจาสันติภาพ|ceasefire|sanction|(?<![A-Za-z])war(?![A-Za-z])/i.test(title)) return 'INDUSTRY';
+
   // (g) Wars, sanctions, ceasefire talks — the buyers' home-front news.
   if (/สงคราม|ยูเครน|รัสเซีย|เครมลิน|คว่ำบาตร|หยุดยิง|เจรจาสันติภาพ|ceasefire|sanction|(?<![A-Za-z])war(?![A-Za-z])|Ukraine|Russia|Kremlin|NATO|ตะวันออกกลาง|อิสราเอล|Israel/i.test(title)) return 'GEOPOLITICS';
 
@@ -176,7 +184,9 @@ function classifyCategoryTitleStock(title, hint) {
   // Shared legacy hints keep their meaning, except 'political' → MACRO here.
   if (hint === 'sector_policy') return 'GOV_POLICY';
   if (hint === 'interest_rate') return 'RATES';
-  if (hint === 'macro_fx') return 'FX';
+  // No 'macro_fx' → FX fallback: a real currency headline already matched (f),
+  // so all the hint added was the off-topic hits of the "ค่าเงินบาท USD" query —
+  // gold prices, a Phuket condo buyer's guide — filed as FX.
   if (hint === 'sector_data' || hint === 'peer_news') return 'INDUSTRY';
 
   // (i) Phuket / property-market trends, incl. foreign-buyer demand data.
@@ -229,6 +239,77 @@ function classifyCategoryAsw(title, hint) {
 
   // (g) Catch-all — FX/baht/employment + everything not covered above.
   return 'MACRO';
+}
+
+// ── settleCategory: hard rules over a category someone else chose ───────────
+// Gemini picks a category per story and was trusted as-is. Read back over
+// Sep–Nov 2026 it filed the SET's new trading rules, the Thai–US trade deal
+// and IMF warnings under POLITICS, "หุ้น DELTA ร่วง" and an A5 story as ASW
+// COMPANY news, and gold prices / a Phuket condo guide as TITLE FX. These are
+// the cases a rule can decide without judgement; everything else keeps the
+// model's pick. Used for Gemini output, the gap backfill, and the one-off
+// re-check of stored rows (scripts/recheck-news-categories.mjs).
+const MARKET_ECON_RE = /ตลท\.|ตลาดหลักทรัพย์|ก\.ล\.ต\.|ตลาดทุน|ตลาดหุ้น|หุ้นไทย|หุ้นเทค|หุ้นโลก|ดีลการค้า|(ข้อ|ความ)ตกลงการค้า|การค้าต่างตอบแทน|(?<![A-Za-z])(FTA|DEFA|IMF|GDP)(?![A-Za-z])|World Bank|ธนาคารโลก|จีดีพี|เงินเฟ้อ|ภาษีนำเข้า|ภาษีศุลกากร|ภาษีส่งออก|tariff|ส่งออก|นำเข้า|fund\s?flow|ค่าเงิน|เงินบาท|บาทแข็ง|บาทอ่อน|เศรษฐกิจ|ลงทุน/i;
+// Politics proper — parliament, parties, elections bodies, courts, protests.
+// A headline with one of these stays POLITICS even when it names the economy.
+const POLITICAL_ACT_RE = /ม็อบ|ชุมนุม|ประท้วง|สภา|ส\.ส\.|ส\.ว\.|(?<![ก-๙])สว\.|พรรค|ฝ่ายค้าน|อภิปราย|ซักฟอก|ไม่ไว้วางใจ|กกต|ศาลรัฐธรรมนูญ|ศาล\s?รธน|ยุบสภา|ปรับ\s?ครม|ป\.ป\.ช/;
+// What TITLE's FX bucket is for (mirrors rule (f) of the TITLE branch).
+// Plus the money-movement words a currency story about the buyers uses
+// ("ระบบเงินใต้ดิน", "เขี่ยทิ้งดอลลาร์", grey-money checks on transfers).
+const FX_RE = /สกุลเงิน|ดอลลาร์|ดอลล่าร์|เคลื่อนเงิน|เงินใต้ดิน|เงินเทา|grey money|ฟอกเงิน|คริปโต|crypto|เงินโอน|พันธบัตร|ค่าเงิน|เงินบาท|บาทแข็ง|บาทอ่อน|แข็งค่า|อ่อนค่า|รูเบิล|เงินหยวน|อัตราแลกเปลี่ยน|ทุนสำรอง|เงินทุน(ต่างชาติ|ต่างประเทศ)?ไหล|โอนเงิน|USD\/THB|SWIFT|fund\s?flows?|exchange rate|forex/i;
+const FX_TICKER_RE = /(?<![A-Za-z])(RUB|CNY)(?![A-Za-z])/;
+const GOLD_RE = /ราคาทอง|ทองคำ|ทองแท่ง|ทองรูปพรรณ|\bgold\b/i;
+
+// A link that is the company's own page — its SET news feed (symbol=ASW) or
+// its investor-relations site — names the company even when the headline is
+// a bare filing title ("งบการเงิน ไตรมาสที่ 1/2569 (สอบทานแล้ว)").
+const OWN_PAGE_RE = {
+  ASW: /[?&]symbol=ASW(?![A-Za-z])|assetwise\.co\.th/i,
+  TITLE: /[?&]symbol=TITLE(?![A-Za-z])|rhombho/i,
+};
+
+const FILING_TITLE_RE = /งบการเงิน|ผู้ถือหุ้น|บริษัทย่อย|คำอธิบายและวิเคราะห์ของฝ่ายจัดการ|เพิ่มทุน|จ่ายเงินปันผล|แบบ\s?59|\(F45\)|Financial Statements|Notification on/i;
+// ASW's own project brands — enough to KEEP a COMPANY pick, never to grant one.
+const ASW_BRAND_RE = /(?<![A-Za-z])(Modiz|Kave|Atmoz|Brown Condo|Kaave)(?![A-Za-z])/i;
+
+export function settleCategory(stock, claimed, title, summary = '', url = '') {
+  if (!title) return categoriesForStock(stock).includes(claimed) ? claimed : 'MACRO';
+  const names = stock === 'TITLE'
+    ? (t) => headlineMentionsTitleStock(t)
+    : (t) => headlineMentionsAsw(t) || headlineMentionsTitleStock(t);
+  // 1. The stock is named in the headline → its own news, whatever was claimed.
+  if (names(title)) return 'COMPANY';
+  // 2. Disasters are MACRO (prompt rule, enforced) — but only over buckets a
+  //    disaster has no business in. A property story about floods
+  //    ("น้ำท่วมจุดเปลี่ยนอสังหาฯ") stays INDUSTRY, a rival's flood-hit presales
+  //    stay COMPETITOR, and flood relief by the cabinet stays GOV_POLICY.
+  if (headlineIsDisaster(title) && !['INDUSTRY', 'COMPETITOR', 'GOV_POLICY', 'COMPANY', 'OIL'].includes(claimed)) return 'MACRO';
+  // 3. COMPANY needs the stock named in the headline or the summary; a story
+  //    that names neither ("หุ้น DELTA ร่วง") gets the keyword rules instead.
+  //    Keeping a COMPANY pick is looser than granting one: on TITLE the bare
+  //    uppercase ticker or "The Title …" brand is enough ("TITLE เตรียมโอน 2
+  //    โครงการ" has no context word), and so is the parent ASW.
+  if (claimed === 'COMPANY') {
+    if (names(summary || '') || (OWN_PAGE_RE[stock] || OWN_PAGE_RE.ASW).test(url || '')) return 'COMPANY';
+    // A bare filing title ("งบการเงินไตรมาสที่ 3/2564", "มติที่ประชุมผู้ถือหุ้น")
+    // names no one because the filer is implied; it was fetched for this stock.
+    if (FILING_TITLE_RE.test(title) && !headlineMentionsCompetitor(title)) return 'COMPANY';
+    if (stock === 'ASW' && ASW_BRAND_RE.test(title)) return 'COMPANY';
+    if (stock === 'TITLE') {
+      const scrubbed = title.replace(TITLE_DEED_SCRUB_RE, ' ');
+      if (TITLE_TICKER_RE.test(scrubbed) || /the title\s/i.test(scrubbed) || headlineMentionsAsw(title)) return 'COMPANY';
+    }
+    return classifyCategory(title, null, stock);
+  }
+  if (!categoriesForStock(stock).includes(claimed)) return classifyCategory(title, null, stock);
+  // 4. ASW POLITICS that is really markets / trade / the economy → MACRO.
+  if (stock === 'ASW' && claimed === 'POLITICS' && MARKET_ECON_RE.test(title) && !POLITICAL_ACT_RE.test(title)) return 'MACRO';
+  // 5. TITLE FX must be about a currency or moving money; gold is not FX.
+  if (stock === 'TITLE' && claimed === 'FX') {
+    if (GOLD_RE.test(title) && !FX_RE.test(title)) return 'MACRO';
+    if (!FX_RE.test(title) && !FX_TICKER_RE.test(title)) return classifyCategory(title, null, stock);
+  }
+  return claimed;
 }
 
 // Map severity (high/medium/low) to the impact magnitude axis.

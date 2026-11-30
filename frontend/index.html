@@ -3485,9 +3485,13 @@ function renderUnifiedNews() {
     return pb - pa;
   });
 
-  // Merge summaries into the same date group — one unified timeline
+  // Merge summaries into the same date group — one unified timeline.
+  // The AI summary covers the WHOLE day (every category), so it only belongs
+  // on the "ทั้งหมด" view. Under a category tab its headline read as if it were
+  // a story of that category — "เฟดส่งสัญญาณขึ้นดอกเบี้ย" sitting at the top of
+  // คู่แข่ง, an ASW earnings digest under อัตราดอกเบี้ย.
   const summaryMap = {};
-  if (window.ALL_SUMMARIES) {
+  if (window.ALL_SUMMARIES && STATE.newsCats === '__all') {
     for (const s of window.ALL_SUMMARIES) summaryMap[s.date] = s;
   }
   const groups = new Map();

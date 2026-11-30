@@ -20,7 +20,7 @@
 
 import { createHash } from 'crypto';
 import db from '../../db.js';
-import { TAXONOMY_CATEGORIES, ALLOWED_CATEGORIES, categoriesForStock } from '../news-taxonomy.mjs';
+import { TAXONOMY_CATEGORIES, ALLOWED_CATEGORIES, categoriesForStock, settleCategory } from '../news-taxonomy.mjs';
 // The recap gate in writeFeedItems() spans exactly this window — see the note
 // there on why the gate and the dedup must share one constant.
 import { DEDUP_WINDOW_HOURS } from '../news-dedup.mjs';
@@ -272,7 +272,9 @@ URL: [url จริงเท่านั้น ห้ามว่าง ถ้�
 - COMPETITOR : ข่าวที่กล่าวถึง developer คู่แข่งโดยเฉพาะ (LH, AP, SPALI, SIRI, NOBLE, ORI, ANAN, LPN, WHA, QH) ที่ไม่ใช่ ASW — เช่น งบการเงิน/โครงการใหม่/คำแนะนำหุ้นของบริษัทคู่แข่ง
 - RATES      : มติ กนง., ประกาศอัตราดอกเบี้ยนโยบาย, การประชุม กนง. — หัวข้อหลักคือ "ดอกเบี้ย" เอง
 - GOV_POLICY : มาตรการรัฐที่ "เจาะจงอสังหาฯ" — LTV, ลดค่าโอน-จดจำนอง, กฎต่างด้าวถือครองคอนโด, กระตุ้นที่อยู่อาศัย
-- POLITICS   : ข่าวการเมืองทั่วไปที่อาจกระทบเศรษฐกิจ/นโยบาย (ไม่ใช่มาตรการที่อยู่อาศัย)
+- POLITICS   : การเมืองไทยโดยตรง — รัฐสภา พรรคการเมือง เลือกตั้ง/กกต. คดีการเมือง ม็อบ ปรับ ครม. เสถียรภาพรัฐบาล
+               ไม่ใช่ POLITICS (ให้ใช้ MACRO แม้ผู้ประกาศจะเป็นนักการเมือง): ข้อตกลงการค้า/ภาษีนำเข้า,
+               มาตรการของ ตลท./ก.ล.ต., ตัวเลขหรือคำเตือนเศรษฐกิจ (IMF ธปท.), ผลการเมืองต่างประเทศต่อตลาดหุ้น/ค่าเงิน
 - INDUSTRY   : แนวโน้มตลาดอสังหาฯ ภาพรวม, สมาคมอสังหาฯ, supply/demand — ไม่ใช่ข่าว ASW หรือคู่แข่งรายใดรายหนึ่งโดยตรง และไม่ใช่นโยบายรัฐ
 - MACRO      : ตัวเลองเศรษฐกิจมหภาคทั่วไป GDP/CPI/FX/การค้า — ไม่เกี่ยวอสังหาฯ โดยตรง
 
@@ -327,7 +329,9 @@ URL: [url จริงเท่านั้น ห้ามว่าง ถ้�
 คำจำกัดความ CATEGORY (เลือกให้ตรงกับ "ใจความหลัก" ของข่าว):
 - RATES      : มติ กนง., ประกาศอัตราดอกเบี้ยนโยบาย, การประชุม กนง.
 - GOV_POLICY : มาตรการรัฐที่ "เจาะจงอสังหาฯ" (LTV, ลดค่าโอน-จดจำนอง) — ข่าวอสังหาฯที่กระทบผ่านนโยบาย
-- POLITICS   : ข่าวการเมืองทั่วไป (ตั้งครม. ยุบสภา เลือกตั้ง ความขัดแย้ง)
+- POLITICS   : การเมืองไทยโดยตรง — รัฐสภา พรรคการเมือง เลือกตั้ง/กกต. คดีการเมือง ม็อบ ปรับ ครม. เสถียรภาพรัฐบาล
+               ไม่ใช่ POLITICS (ให้ใช้ MACRO แม้ผู้ประกาศจะเป็นนักการเมือง): ข้อตกลงการค้า/ภาษีนำเข้า,
+               มาตรการของ ตลท./ก.ล.ต., ตัวเลขหรือคำเตือนเศรษฐกิจ (IMF ธปท.), ผลการเมืองต่างประเทศต่อตลาดหุ้น/ค่าเงิน
 - COMPETITOR : ข่าว developer คู่แข่งโดยเฉพาะ (LH/AP/SPALI/SIRI/NOBLE/ORI/ANAN/LPN/WHA/QH ที่ไม่ใช่ ASW)
 - INDUSTRY   : แนวโน้มอสังหาฯ/ดัชนี REIC/supply-demand (ไม่ใช่มาตรการรัฐ)
 - MACRO      : GDP, CPI, FX, การค้า, การท่องเที่ยว, Fed, ภัยพิบัติ, ตลาดหุ้นผันผวน — เหตุการณ์มหภาค
@@ -426,7 +430,7 @@ URL: [url จริงเท่านั้น ห้ามว่าง ถ้�
 1. ข่าวที่กล่าวถึง TITLE / ร่มโพธิ์ โดยตรง → COMPANY เสมอ
 2. วีซ่า/เที่ยวบิน/นักท่องเที่ยว → TOURISM (แม้จะเกี่ยวกับรัสเซียก็ตาม)
 3. น้ำมัน → OIL แม้ข่าวจะพูดถึงการคว่ำบาตรด้วย
-4. ค่าเงิน/การโอนเงิน → FX
+4. ค่าเงิน/การโอนเงิน → FX (ราคาทองคำไม่ใช่ค่าเงิน → MACRO)
 5. สงคราม/คว่ำบาตรทั่วไป → GEOPOLITICS
 6. มาตรการรัฐเรื่องการถือครองของต่างชาติ → GOV_POLICY
 7. ตลาดอสังหาฯ ภูเก็ตภาพรวม → INDUSTRY
@@ -843,7 +847,9 @@ function parseAIResult(text, pipeline, grounding, stock = 'ASW', { fallbackDate 
       publish_date: publishDate,
       confidence:   ['high', 'medium', 'low'].includes(confidence) ? confidence : null,
       pipeline,
-      category,                                  // taxonomy-v2: COMPANY / RATES / GOV_POLICY / POLITICS / INDUSTRY / MACRO
+      // The model's pick, held to the hard rules (stock named → COMPANY,
+      // disaster → MACRO, market/trade stories out of POLITICS, …).
+      category: settleCategory(stock, category, get('HEADLINE') || '', get('SUMMARY') || '', resolvedUrl || ''),
       headline:  get('HEADLINE'),
       summary:   get('SUMMARY') || null,
       impact:    'neutral',                      // legacy sentiment column — superseded by impact_level

@@ -45,8 +45,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: join(__dirname, '..', 'backend', '.env'), quiet: true });
 
 const { default: db } = await import('../backend/db.js');
-const { categoriesForStock, classifyCategory, headlineMentionsAsw, headlineMentionsTitleStock, headlineIsDisaster } =
-  await import('../backend/lib/news-taxonomy.mjs');
+const { settleCategory } = await import('../backend/lib/news-taxonomy.mjs');
 const { normalizeHeadline } = await import('../backend/lib/fetchers/news-rss-helpers.mjs');
 const { vetRowUrls } = await import('../backend/lib/news-url-guard.mjs');
 
@@ -234,13 +233,6 @@ function headlineInBlock(title, block) {
   return n / T.size;
 }
 
-function settleCategory(stock, claimed, title) {
-  if (stock === 'ASW' && (headlineMentionsAsw(title) || headlineMentionsTitleStock(title))) return 'COMPANY';
-  if (stock === 'TITLE' && headlineMentionsTitleStock(title)) return 'COMPANY';
-  if (headlineIsDisaster(title)) return 'MACRO';
-  if (claimed === 'COMPANY') return classifyCategory(title, null, stock);
-  return categoriesForStock(stock).includes(claimed) ? claimed : classifyCategory(title, null, stock);
-}
 
 // Story blocks + the grounding chunks cited by the sentences inside each block.
 function parseBlocks(res) {
@@ -326,7 +318,7 @@ for (const stock of STOCKS) {
           const hash = sha1(normalizeHeadline(p.title) || p.title);
           if (seenHash.has(hash) || seenUrl.has(p.url)) continue;
           seenHash.add(hash); seenUrl.add(p.url);
-          const category = settleCategory(stock, b.claimed, p.title);
+          const category = settleCategory(stock, b.claimed, p.title, b.summary);
           proven.push({
             title: p.title, date: p.date, category,
             source_url: p.url, source_label: hostOf(p.url),

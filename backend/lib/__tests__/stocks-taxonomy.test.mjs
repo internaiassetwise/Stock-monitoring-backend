@@ -90,7 +90,12 @@ test('TITLE panel: TITLE-specific RSS hints route', () => {
   assert.equal(classifyCategory('ข่าวทั่วไปไม่มีคีย์เวิร์ด', 'tourism', 'TITLE'), 'TOURISM');
   assert.equal(classifyCategory('ข่าวทั่วไปไม่มีคีย์เวิร์ด', 'foreign_demand', 'TITLE'), 'INDUSTRY');
   assert.equal(classifyCategory('ข่าวทั่วไปไม่มีคีย์เวิร์ด', 'phuket_sector', 'TITLE'), 'INDUSTRY');
-  assert.equal(classifyCategory('ข่าวทั่วไปไม่มีคีย์เวิร์ด', 'macro_fx', 'TITLE'), 'FX');
+  // The baht query's hint no longer makes an off-topic hit FX: a real currency
+  // headline matches the FX keywords on its own.
+  assert.equal(classifyCategory('ข่าวทั่วไปไม่มีคีย์เวิร์ด', 'macro_fx', 'TITLE'), 'MACRO');
+  assert.equal(classifyCategory('ราคาทองวันนี้ 25 พ.ย. เปิดตลาดร่วงแรง 1,000 บาท', 'macro_fx', 'TITLE'), 'MACRO');
+  assert.equal(classifyCategory('Phuket Condos for Sale: A Practical Guide for Smart Buyers', 'macro_fx', 'TITLE'), 'INDUSTRY');
+  assert.equal(classifyCategory('เงินบาทแข็งค่าแตะ 32.10 ต่อดอลลาร์', 'macro_fx', 'TITLE'), 'FX');
 });
 
 test('TITLE mention → COMPANY on BOTH panels (subsidiary consolidates into ASW)', () => {
@@ -115,4 +120,11 @@ test('categoriesForStock: known stocks return their list, junk falls back to ASW
 
 test('superset is exactly the 7 legacy + 4 driver categories', () => {
   assert.equal(TAXONOMY_CATEGORIES.length, 11);
+});
+
+test('TITLE panel: foreign buyers buying property is INDUSTRY, war news stays GEOPOLITICS', () => {
+  assert.equal(classifyCategory('รัสเซียแซงเมียนมาขึ้นเป็นอันดับ 2 ผู้ซื้อคอนโดในไทย', null, 'TITLE'), 'INDUSTRY');
+  assert.equal(classifyCategory('ยอดโอนคอนโดภูเก็ตไตรมาส 3/69 รัสเซีย-อินเดียโตสวนตลาด', null, 'TITLE'), 'INDUSTRY');
+  assert.equal(classifyCategory('คว่ำบาตรรัสเซียรอบใหม่ กระทบผู้ซื้อคอนโดภูเก็ต', null, 'TITLE'), 'GEOPOLITICS');
+  assert.equal(classifyCategory('ภูเก็ตบุกโรดโชว์รัสเซีย มั่นใจยอด นทท. ทำสถิติใหม่', null, 'TITLE'), 'TOURISM');
 });
